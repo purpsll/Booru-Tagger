@@ -484,33 +484,79 @@ def e621_request(url: str, username: str = "", api_key: str = "") -> Any:
         raise RuntimeError(f"e621 returned non-JSON response: {' '.join(raw.split())[:240]}") from exc
 
 
-def e621_post(md5: str, username: str = "", api_key: str = "") -> Optional[Dict[str, Any]]:
-    params = {"tags": f"md5:{md5}", "limit": "1"}
-    payload = e621_request(f"{E621_BASE}/posts.json?{urllib.parse.urlencode(params)}", username, api_key)
+def _e621_post_file_md5(post: Dict[str, Any]) -> str:
+    """Read the file MD5 from either e621 current v2 or legacy v1 post shape."""
+    file_obj = post.get("file")
+    if not isinstance(file_obj, dict):
+        files_obj = post.get("files")
+        file_obj = files_obj.get("meta") if isinstance(files_obj, dict) else None
+    if not isinstance(file_obj, dict):
+        return ""
+    return str(file_obj.get("md5") or "").strip().lower()
+
+
+def _e621_response_posts(payload: Any) -> List[Dict[str, Any]]:
+    """Normalize current v2 post objects and legacy v1 response wrappers."""
     if payload is None:
+        return []
+
+    if isinstance(payload, list):
+        posts = payload
+    elif isinstance(payload, dict):
+        if payload.get("success") is False:
+            detail = payload.get("message") or payload.get("reason") or payload.get("errors") or "unspecified API error"
+            raise RuntimeError(f"e621 API error response: {str(detail)[:240]}")
+        wrapped_post = payload.get("post")
+        wrapped_posts = payload.get("posts")
+        if isinstance(wrapped_post, dict):
+            posts = [wrapped_post]
+        elif isinstance(wrapped_posts, list):
+            posts = wrapped_posts
+        elif payload.get("id"):
+            # Current v2 endpoints return the post object directly.
+            posts = [payload]
+        else:
+            keys = ", ".join(sorted(str(key) for key in payload.keys())[:12]) or "none"
+            raise RuntimeError(f"e621 returned an unexpected posts response (object keys: {keys})")
+    else:
+        raise RuntimeError(f"e621 returned an unexpected posts response ({type(payload).__name__})")
+
+    if any(not isinstance(post, dict) for post in posts):
+        raise RuntimeError("e621 returned a posts collection containing a non-object entry")
+    return posts
+
+
+def e621_post(md5: str, username: str = "", api_key: str = "") -> Optional[Dict[str, Any]]:
+    # The current e621 API returns a single v2 post object for the md5 fast path,
+    # not the old {"posts": [...]} wrapper. Extended mode is required because
+    # Booru Importer maps e621 artist/character tag categories into Stash entities.
+    params = {"md5": md5, "mode": "extended"}
+    payload = e621_request(f"{E621_BASE}/posts.json?{urllib.parse.urlencode(params)}", username, api_key)
+    posts = _e621_response_posts(payload)
+    if not posts:
         return None
-    if not isinstance(payload, dict) or not isinstance(payload.get("posts"), list):
-        raise RuntimeError("e621 returned an unexpected posts response")
-    posts = payload["posts"]
+    target_md5 = str(md5 or "").strip().lower()
     for post in posts:
-        if not isinstance(post, dict):
-            continue
-        file_obj = post.get("file") or {}
-        if str(file_obj.get("md5") or "").strip().lower() == md5.lower():
+        if _e621_post_file_md5(post) == target_md5:
             return post
+    if any(post.get("id") for post in posts):
+        raise RuntimeError("e621 returned a post for an MD5 lookup without the requested file MD5")
     return None
 
 
 def e621_post_by_id(post_id: str, username: str = "", api_key: str = "") -> Optional[Dict[str, Any]]:
-    payload = e621_request(f"{E621_BASE}/posts/{urllib.parse.quote(str(post_id))}.json", username, api_key)
-    if isinstance(payload, dict):
-        post = payload.get("post")
-        if isinstance(post, dict):
+    # Extended mode preserves artist/character/general tag categories. The
+    # default basic mode returns a flat tag list that cannot be safely mapped.
+    url = f"{E621_BASE}/posts/{urllib.parse.quote(str(post_id))}.json?mode=extended"
+    payload = e621_request(url, username, api_key)
+    posts = _e621_response_posts(payload)
+    if not posts:
+        return None
+    requested_id = str(post_id)
+    for post in posts:
+        if str(post.get("id") or "") == requested_id:
             return post
-        # Be tolerant of wrappers/alternate shapes.
-        if payload.get("id"):
-            return payload
-    return None
+    raise RuntimeError(f"e621 returned a post response that did not match requested post ID {requested_id}")
 
 
 
@@ -771,7 +817,13 @@ def e621_iqdb(
                 return resolved
 
         # Fall back to the returned post object if it is already complete enough.
-        if post_obj.get("tags") and post_obj.get("file"):
+        if (
+            isinstance(post_obj.get("tags"), dict)
+            and (
+                isinstance(post_obj.get("file"), dict)
+                or isinstance(post_obj.get("files"), dict)
+            )
+        ):
             post_obj = dict(post_obj)
             post_obj["_e621_iqdb_score"] = score
             return post_obj
