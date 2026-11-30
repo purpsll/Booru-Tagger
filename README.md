@@ -190,7 +190,7 @@ Booru Importer is designed to add metadata conservatively:
 
 HTTP 429, temporary 5xx errors, Cloudflare challenges, timeouts, oversized SauceNAO uploads, and similar provider failures are treated as temporary.
 
-An image is kept eligible for retry instead of being incorrectly marked No Match when an active provider did not complete authoritatively.
+An image is kept eligible for retry instead of being incorrectly marked No Match when an active provider did not complete authoritatively. The e621 exact-MD5 lookup is compatible with its current v2 direct-post response and requests extended tag categories, so a valid e621 miss can proceed to the Unresolved queue instead of being mistaken for an unexpected response.
 
 SauceNAO and e621 also have provider-specific pacing and backoff so one failed request does not disable the provider for the rest of a long queue.
 
