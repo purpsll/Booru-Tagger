@@ -91,6 +91,94 @@ class PluginSafetyTests(unittest.TestCase):
             result = plugin.rule34_post("0" * 32, "key", "123")
         self.assertIsNone(result)
 
+    def test_e621_md5_lookup_accepts_current_v2_post_and_extended_tags(self):
+        md5 = "a" * 32
+        post = {
+            "id": 12345,
+            "files": {"meta": {"md5": md5}},
+            "tags": {
+                "general": ["blue_hair"],
+                "artist": ["sample_artist"],
+                "character": ["sample_character"],
+                "copyright": ["sample_series"],
+            },
+        }
+        with mock.patch.object(plugin, "e621_request", return_value=post) as request:
+            result = plugin.e621_post(md5, "e621-user", "e621-key")
+
+        self.assertEqual(result, post)
+        request_url = request.call_args.args[0]
+        query = plugin.urllib.parse.parse_qs(plugin.urllib.parse.urlsplit(request_url).query)
+        self.assertEqual(query.get("md5"), [md5])
+        self.assertEqual(query.get("mode"), ["extended"])
+        self.assertEqual(plugin.tag_names(result, "e621", include_meta=False), ["blue_hair", "sample_series"])
+        self.assertEqual(plugin.artist_names(result, "e621"), ["sample_artist"])
+        self.assertEqual(plugin.performer_names(result, "e621"), ["sample_character"])
+
+    def test_e621_md5_lookup_keeps_legacy_posts_wrapper_compatibility(self):
+        md5 = "b" * 32
+        post = {"id": 12346, "file": {"md5": md5}, "tags": {"general": ["fox"]}}
+        with mock.patch.object(plugin, "e621_request", return_value={"posts": [post]}):
+            result = plugin.e621_post(md5)
+        self.assertEqual(result, post)
+
+    def test_e621_post_by_id_requests_extended_tag_categories(self):
+        post = {
+            "id": 9876,
+            "files": {"meta": {"md5": "c" * 32}},
+            "tags": {"general": ["fox"], "artist": ["artist_name"]},
+        }
+        with mock.patch.object(plugin, "e621_request", return_value=post) as request:
+            result = plugin.e621_post_by_id("9876", "e621-user", "e621-key")
+        self.assertEqual(result, post)
+        request_url = request.call_args.args[0]
+        query = plugin.urllib.parse.parse_qs(plugin.urllib.parse.urlsplit(request_url).query)
+        self.assertEqual(query.get("mode"), ["extended"])
+        self.assertIn("/posts/9876.json", request_url)
+
+    def test_e621_error_payload_is_not_misclassified_as_empty_search(self):
+        payload = {"success": False, "message": "temporary API failure"}
+        with mock.patch.object(plugin, "e621_request", return_value=payload):
+            with self.assertRaisesRegex(RuntimeError, "temporary API failure"):
+                plugin.e621_post("d" * 32)
+
+    def test_e621_unknown_response_includes_shape_for_diagnosis(self):
+        with mock.patch.object(plugin, "e621_request", return_value={"error": "upstream"}):
+            with self.assertRaisesRegex(RuntimeError, "object keys: error"):
+                plugin.e621_post("e" * 32)
+
+    def test_fast_pass_current_e621_v2_clean_miss_writes_unresolved(self):
+        stash = ProcessFakeStash()
+        image_obj = md5_image()
+        with mock.patch.object(plugin, "ENABLE_DANBOORU", False), \
+             mock.patch.object(plugin, "ENABLE_GELBOORU", False), \
+             mock.patch.object(plugin, "ENABLE_RULE34", False), \
+             mock.patch.object(plugin, "ENABLE_E621", True), \
+             mock.patch.object(plugin, "ENABLE_LOCAL_PHASH_REUSE", False), \
+             mock.patch.object(plugin, "e621_request", return_value=None):
+            result = plugin.process_image(
+                stash, image_obj, {}, {}, False, {}, {}, {}, {},
+                plugin.PHashIndex(), lookup_mode="fast",
+            )
+        self.assertEqual(result, "unresolved")
+        self.assertEqual(len(stash.updated), 1)
+        self.assertIn(plugin.UNRESOLVED_MARKER_TAG, {tag["name"] for tag in image_obj["tags"]})
+
+    def test_fast_pass_e621_unknown_response_does_not_create_false_unresolved(self):
+        stash = ProcessFakeStash()
+        with mock.patch.object(plugin, "ENABLE_DANBOORU", False), \
+             mock.patch.object(plugin, "ENABLE_GELBOORU", False), \
+             mock.patch.object(plugin, "ENABLE_RULE34", False), \
+             mock.patch.object(plugin, "ENABLE_E621", True), \
+             mock.patch.object(plugin, "ENABLE_LOCAL_PHASH_REUSE", False), \
+             mock.patch.object(plugin, "e621_request", return_value={"error": "upstream"}):
+            result = plugin.process_image(
+                stash, md5_image(), {}, {}, False, {}, {}, {}, {},
+                plugin.PHashIndex(), lookup_mode="fast",
+            )
+        self.assertEqual(result, "retry_later")
+        self.assertEqual(stash.updated, [])
+
     def test_gelbooru_artist_is_mapped_to_studio_in_process_flow(self):
         stash = ProcessFakeStash()
         settings = {"gelbooru_api_key": "gkey", "gelbooru_user_id": "42"}
