@@ -2,6 +2,8 @@
 
 **v3.26.27 fixes compatibility with e621's current v2 post API response.** e621 exact-MD5 lookups now use its direct `md5` endpoint and request `mode=extended`, so the importer receives the expected single-post shape and categorized tags. Legacy v1 wrappers remain supported. Unsupported external SauceNAO sites are search evidence only and are never appended as new Review source URLs or used for metadata.
 
+**v3.26.26 restricts metadata imports to Danbooru, Gelbooru, Rule34, and e621 while keeping SauceNAO enabled for reverse search.** Unsupported external SauceNAO results remain search evidence only and cannot supply metadata or create new Review source URLs.
+
 **v3.26.25 fixes Stash native tag-merge alias collisions.** Before calling `tagsMerge`, Booru Importer now temporarily removes source-name aliases that are already owned inside the same safe merge group; Stash immediately recreates those names as aliases on the survivor. If an unrelated tag owns the alias, the group is left for manual review instead of failing or mutating the unrelated tag.
 
 A dependency-free Stash image-metadata plugin for Danbooru, Gelbooru, Rule34, and e621. It enriches images already in Stash; it never downloads or replaces the source image file.
