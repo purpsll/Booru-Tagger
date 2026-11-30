@@ -1,9 +1,10 @@
 name: Booru Importer
 description: Two-step image metadata importer using Danbooru, Gelbooru, Rule34, and e621 as the only metadata sources. SauceNAO remains a reverse-search provider, with conservative Stash tag, Performer, and Studio deduplication tools.
-version: 3.26.26
+version: 3.26.27
 url: https://github.com/purpsll/Booru-Tagger
 # Update compatibility: keep the DanbooruTagImporter manifest filename/package ID stable so source-installed copies update in place through Stash.
 # e621 IQDB policy: transient failures are image-local; every new image remains eligible. Authenticated file uploads are paced at >=3s, anonymous uploads at >=65s, with adaptive post-429 backoff.
+# e621 API compatibility: exact MD5 lookups use the current direct-post v2 endpoint; e621 post requests use mode=extended for categorized artist/character tags, while legacy v1 wrappers remain accepted.
 # SauceNAO review policy: >=93.0% auto-import; 85.0-92.9% candidates enter Review only when SauceNAO resolves them to Danbooru, Gelbooru, Rule34, or e621. Unsupported external SauceNAO sources never supply metadata or append Review URLs. Similarity is normalized to one decimal before threshold comparison so any score displayed as 93.0% is treated as HIGH and auto-imported. Review images expose Yes/No controls on the individual image page.
 # Yes resolves the exact proposed source and imports through the normal metadata path; No removes that candidate URL and writes Multi-Booru No Match.
 # Artist policy: first usable artist becomes Studio; additional artists become tags; conditional_dnp and third-party_edit are ignored as artist metadata.
