@@ -1,4 +1,8 @@
-# Booru Importer v3.26.26\n\n**v3.26.26 restricts metadata imports to Danbooru, Gelbooru, Rule34, and e621 while keeping SauceNAO enabled for reverse search.** Unsupported external SauceNAO sites are search evidence only and are never appended as new Review source URLs or used for metadata.\n\n**v3.26.25 fixes Stash native tag-merge alias collisions.** Before calling `tagsMerge`, Booru Importer now temporarily removes source-name aliases that are already owned inside the same safe merge group; Stash immediately recreates those names as aliases on the survivor. If an unrelated tag owns the alias, the group is left for manual review instead of failing or mutating the unrelated tag.
+# Booru Importer v3.26.27
+
+**v3.26.27 fixes compatibility with e621's current v2 post API response.** e621 exact-MD5 lookups now use its direct `md5` endpoint and request `mode=extended`, so the importer receives the expected single-post shape and categorized tags. Legacy v1 wrappers remain supported. Unsupported external SauceNAO sites are search evidence only and are never appended as new Review source URLs or used for metadata.
+
+**v3.26.25 fixes Stash native tag-merge alias collisions.** Before calling `tagsMerge`, Booru Importer now temporarily removes source-name aliases that are already owned inside the same safe merge group; Stash immediately recreates those names as aliases on the survivor. If an unrelated tag owns the alias, the group is left for manual review instead of failing or mutating the unrelated tag.
 
 A dependency-free Stash image-metadata plugin for Danbooru, Gelbooru, Rule34, and e621. It enriches images already in Stash; it never downloads or replaces the source image file.
 
@@ -49,7 +53,7 @@ Lookup order:
 4. e621 exact MD5
 5. Trusted local pHash source reuse
 
-A match becomes `Multi-Booru Imported`. A clean miss becomes `Multi-Booru Unresolved`. Fast mode never uploads image bytes to IQDB or SauceNAO.
+A match becomes `Multi-Booru Imported`. A clean miss becomes `Multi-Booru Unresolved`. Fast mode never uploads image bytes to IQDB or SauceNAO. The e621 exact lookup uses `/posts.json?md5=...&mode=extended`; current v2 returns a direct post object with `files.meta.md5`, while legacy `file.md5` and `posts` wrappers are also accepted.
 
 ### 2. Preview Deep Match (10 Unresolved, No Changes)
 
@@ -194,7 +198,7 @@ Provider APIs and terms can change independently of this plugin. Users are respo
 
 ## Provider reliability
 
-Transient failures never become persistent negative matches. HTTP 429, temporary 5xx responses, network errors, malformed responses, and circuit-open states keep the current workflow state eligible for retry. e621 IQDB is deliberately reconsidered for every image: its failure/circuit state is cleared before each IQDB image request while host pacing remains in force, so a 429 or Cloudflare challenge on one image cannot disable e621 IQDB for the remainder of the queue.
+Transient failures never become persistent negative matches. HTTP 429, temporary 5xx responses, network errors, malformed responses, and circuit-open states keep the current workflow state eligible for retry. e621's current v2 API returns a direct post object for MD5 lookups and uses `files.meta.md5`; the importer explicitly requests `mode=extended` so artist, character, and general tag categories are preserved. Unknown/error payloads remain non-authoritative rather than being treated as empty results. e621 IQDB is deliberately reconsidered for every image: its failure/circuit state is cleared before each IQDB image request while host pacing remains in force, so a 429 or Cloudflare challenge on one image cannot disable e621 IQDB for the remainder of the queue.
 
 Rule34 receives special handling: the first HTTP 429 opens a Rule34-only cooldown immediately, without sleeping through `Retry-After`. Other providers continue. Images that still need Rule34 confirmation remain pending for a later Fast run.
 
