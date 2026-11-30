@@ -87,49 +87,36 @@ jobs:
           EOF
 
           cat > release-current.md <<'EOF'
-          ## Booru Importer v3.26.26
+          ## Booru Importer v3.26.27
 
-          This release restricts **metadata sources** to the four supported boorus while keeping SauceNAO enabled as a reverse-image-search provider.
+          This release fixes compatibility with e621's current v2 post API response. The old parser expected the legacy wrapped `{"posts": [...]}` response and legacy `file.md5` field, while the current e621 API returns a direct post object with file metadata under `files.meta`.
 
-          ### Metadata source allowlist
+          ### Fixed: e621 exact MD5 lookup and Fast Scan queueing
 
-          Only these sites may now supply metadata to Stash:
+          - Exact e621 MD5 checks now use e621's dedicated `/posts.json?md5=...` lookup path.
+          - Requests explicitly use `mode=extended`, preserving e621's artist, character, copyright, and general tag categories for Stash metadata mapping.
+          - Current v2 direct post objects and `files.meta.md5` are supported.
+          - Legacy v1 `post` / `posts` wrappers and `file.md5` responses remain supported for compatibility.
+          - e621 post-by-ID resolution used by IQDB and manual source resolution also requests extended tag categories.
+          - Unknown or explicit API-error payloads remain non-authoritative and do not become false misses.
 
-          - **Danbooru**
-          - **Gelbooru**
-          - **Rule34**
-          - **e621**
+          A valid e621 MD5 miss can now proceed through the normal Fast Scan decision path and receive `Multi-Booru Unresolved` when all active exact-match stages miss cleanly. Temporary failures or unknown response shapes still remain pending for retry rather than being treated as a clean miss.
 
-          SauceNAO still searches normally and can identify candidate images across its indexes, but results from Patreon, Twitter/X, Pixiv, Konachan, Yande.re, or any other external site are **search evidence only**. They cannot supply tags, Studio/artist data, Performers/characters, dates, titles, creators, or source URLs to an image.
+          ### Existing behavior retained
 
-          If SauceNAO finds a strong unsupported external result but no supported booru result, the image remains pending/retryable rather than importing metadata from that site or being turned into a false No Match.
-
-          ### Review behavior
-
-          - New Review candidates are created only when SauceNAO resolves the candidate to Danbooru, Gelbooru, Rule34, or e621.
-          - Unsupported external URLs are no longer appended to images as Review source links.
-          - Legacy external Review links created by older releases can still be rejected with **No**.
-          - **Yes** refuses to import a legacy external Review candidate because only the four allowed boorus may provide metadata.
-
-          ### Plugin page
-
-          The Stash plugin manifest now includes the public repository link:
-
-          `https://github.com/purpsll/Booru-Tagger`
-
-          ### Unchanged behavior
-
-          SauceNAO remains enabled. Matching order, confidence thresholds, e621 pacing, SauceNAO rate/outage handling, Retry Later safeguards, metadata preservation, Studio/artist mapping, Performer/character mapping, and cleanup tools are unchanged from v3.26.25.
-
-          The stable internal package ID remains `DanbooruTagImporter`.
+          - Deep Match e621 IQDB pacing and per-image retry behavior are unchanged.
+          - SauceNAO remains enabled as the reverse-search fallback and only Danbooru, Gelbooru, Rule34, and e621 can provide metadata.
+          - Existing Studio/artist, Performer/character, tag deduplication, Review Yes/No, and No Match behavior are unchanged.
+          - Stable internal package ID remains `DanbooruTagImporter`.
 
           ### Validation
 
-          - Full regression suite passes with **163 tests**.
-          - Direct tests verify high-confidence Patreon/Twitter/Konachan results cannot become metadata sources.
-          - A supported SauceNAO Danbooru result still resolves through Danbooru and imports normally.
-          - A Patreon Review-band result stays pending and does not append its URL to the Stash image.
-          - The final metadata-application path has a four-source allowlist guard as defense in depth.
+          - Full regression suite passes with **170 tests**.
+          - Tests cover current e621 v2 direct-post responses and `files.meta.md5`.
+          - Tests verify `mode=extended` is used for MD5 and post-ID requests.
+          - Tests verify current e621 v2 misses are queued as Unresolved.
+          - Tests verify unknown/error responses remain pending and are not converted into false Unresolved results.
+          - Python compilation, Review UI JavaScript syntax, generated Stash feed, and source ZIP checks pass.
 
           ### Update
 
@@ -137,11 +124,11 @@ jobs:
 
           `https://purpsll.github.io/Booru-Tagger/main/index.yml`
 
-          Existing source-based installs should show **Booru Importer 3.26.26** under **Installed Plugins → Update**.
+          Existing source-based installs should show **Booru Importer 3.26.27** under **Installed Plugins → Update**.
 
           ### Manual installation
 
-          Download **`Booru-Importer-v3.26.26.zip`** from the release Assets, extract the top-level `DanbooruTagImporter` folder, and replace the files in your existing manual installation.
+          Download **`Booru-Importer-v3.26.27.zip`** from the release Assets, extract the top-level `DanbooruTagImporter` folder, and replace the files in your existing manual installation.
 
           EOF
 
